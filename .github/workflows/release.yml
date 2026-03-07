@@ -96,8 +96,7 @@ jobs:
             TAG_NAME="${GITHUB_REF#refs/tags/}"
             RAW_UPLOAD_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.upload_url')"
           fi
-          CLEAN_UPLOAD_URL="${RAW_UPLOAD_URL%%\{*}"
-          echo "upload_url=${CLEAN_UPLOAD_URL}" >> "$GITHUB_OUTPUT"
+          echo "upload_url=${RAW_UPLOAD_URL}" >> "$GITHUB_OUTPUT"
 
   build-artifacts:
     name: Build ${{ matrix.target }}
