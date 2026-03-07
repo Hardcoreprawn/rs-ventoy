@@ -65,7 +65,7 @@ This backlog acts as the initial issue set before formal GitHub issue import.
   - Scope: read-only initially (no efibootmgr calls yet), detection and logging only
   - Tests: mock /sys/firmware/efi structure, EFI var parsing tests
   
-- [ ] RV-022: Document Secure Boot and compatibility expectations
+- [x] RV-022: Document Secure Boot and compatibility expectations
   - Acceptance: docs/SECURE_BOOT.md explains workflow, limitations, workarounds
   - Content: pre-write checks (Secure Boot status), post-write verification, recovery procedures
   - Tests: 0 (documentation), but linked from --help text for write command

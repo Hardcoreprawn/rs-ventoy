@@ -70,6 +70,7 @@ If `--profile-config` is omitted, `build-boot-menu` automatically uses `config/b
 ## VM Testing
 
 See `docs/VM_TESTING.md` for instructions on testing boot sector writes with QEMU and disk images.
+See `docs/SECURE_BOOT.md` for Secure Boot workflow, limitations, and recovery guidance.
 
 Quick local loop:
 - `./scripts/check-local-prereqs.sh`

@@ -109,6 +109,8 @@ enum Commands {
         #[arg(long)]
         confirm: Option<String>,
     },
+    /// Write boot sector bytes with safety checks.
+    /// See docs/SECURE_BOOT.md for Secure Boot compatibility notes and recovery steps.
     WriteBootSector {
         #[arg(long)]
         device: PathBuf,
@@ -131,6 +133,8 @@ enum Commands {
         #[arg(long, hide = true)]
         backup_output: Option<PathBuf>,
     },
+    /// Copy a candidate image to a target device using guarded workflow checks.
+    /// See docs/SECURE_BOOT.md for Secure Boot verification and recovery guidance.
     WriteDisk {
         #[arg(long)]
         candidate: PathBuf,
