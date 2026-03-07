@@ -14,7 +14,7 @@ jobs:
     name: Create Release
     runs-on: ubuntu-latest
     outputs:
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
+      upload_url: ${{ steps.resolve_upload.outputs.upload_url }}
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.release_kind.outputs.prerelease }}
     steps:
@@ -59,6 +59,7 @@ jobs:
 
       - name: Create Release
         id: create_release
+        continue-on-error: true
         uses: actions/create-release@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -83,6 +84,20 @@ jobs:
             Matrix results available in [CI artifacts](https://github.com/ventoy/Ventoy/actions) for this release.
           draft: false
           prerelease: ${{ steps.release_kind.outputs.prerelease }}
+
+      - name: Resolve release upload URL
+        id: resolve_upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ steps.create_release.outcome }}" = "success" ]; then
+            RAW_UPLOAD_URL='${{ steps.create_release.outputs.upload_url }}'
+          else
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            RAW_UPLOAD_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.upload_url')"
+          fi
+          CLEAN_UPLOAD_URL="${RAW_UPLOAD_URL%%\{*}"
+          echo "upload_url=${CLEAN_UPLOAD_URL}" >> "$GITHUB_OUTPUT"
 
   build-artifacts:
     name: Build ${{ matrix.target }}
