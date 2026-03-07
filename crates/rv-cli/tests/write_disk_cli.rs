@@ -37,7 +37,13 @@ fn write_disk_dry_run_full_workflow_succeeds() {
     let output = Command::new(rv_cli_bin())
         .args(["write-disk", "--candidate"])
         .arg(&candidate)
-        .args(["--device", "/dev/sdz", "--dry-run", "--chunk-size", "1048576"])
+        .args([
+            "--device",
+            "/dev/sdz",
+            "--dry-run",
+            "--chunk-size",
+            "1048576",
+        ])
         .args(["--rollback-metadata"])
         .arg(&checkpoint)
         .args(["--sys-block-root"])

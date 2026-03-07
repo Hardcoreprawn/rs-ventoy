@@ -150,12 +150,11 @@ pub fn detect_efi_firmware_from_root(
         return Ok(FirmwareVars::BiosVars);
     }
 
-    let metadata = fs::metadata(firmware_root).map_err(|source| {
-        FirmwareDetectionError::ReadFirmwareRoot {
+    let metadata =
+        fs::metadata(firmware_root).map_err(|source| FirmwareDetectionError::ReadFirmwareRoot {
             path: firmware_root.to_path_buf(),
             source,
-        }
-    })?;
+        })?;
 
     if !metadata.is_dir() {
         return Ok(FirmwareVars::BiosVars);
@@ -186,12 +185,11 @@ pub fn list_efi_boot_entries_from_root(
     }
 
     let mut entries = Vec::new();
-    let dir = fs::read_dir(&efivars_path).map_err(|source| {
-        FirmwareDetectionError::ReadEfiVarsDir {
+    let dir =
+        fs::read_dir(&efivars_path).map_err(|source| FirmwareDetectionError::ReadEfiVarsDir {
             path: efivars_path.clone(),
             source,
-        }
-    })?;
+        })?;
 
     for entry in dir {
         let entry = entry.map_err(|source| FirmwareDetectionError::ReadEfiVarsDir {
@@ -212,12 +210,11 @@ pub fn list_efi_boot_entries_from_root(
         }
 
         let path = entry.path();
-        let metadata = fs::metadata(&path).map_err(|source| {
-            FirmwareDetectionError::ReadEfiVarMetadata {
+        let metadata =
+            fs::metadata(&path).map_err(|source| FirmwareDetectionError::ReadEfiVarMetadata {
                 path: path.clone(),
                 source,
-            }
-        })?;
+            })?;
 
         entries.push(EfiBootEntry {
             variable: variable.to_string(),

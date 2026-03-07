@@ -38,12 +38,9 @@ fn firmware_detect_json_reports_uefi_boot_entries() {
     fs::create_dir_all(&efivars).expect("create efivars dir");
 
     let guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
-    fs::write(efivars.join(format!("Boot0002-{guid}")), vec![0_u8; 32])
-        .expect("write Boot0002");
-    fs::write(efivars.join(format!("Boot0001-{guid}")), vec![0_u8; 16])
-        .expect("write Boot0001");
-    fs::write(efivars.join(format!("BootOrder-{guid}")), vec![0_u8; 8])
-        .expect("write BootOrder");
+    fs::write(efivars.join(format!("Boot0002-{guid}")), vec![0_u8; 32]).expect("write Boot0002");
+    fs::write(efivars.join(format!("Boot0001-{guid}")), vec![0_u8; 16]).expect("write Boot0001");
+    fs::write(efivars.join(format!("BootOrder-{guid}")), vec![0_u8; 8]).expect("write BootOrder");
 
     let output = Command::new(rv_cli_bin())
         .args(["firmware-detect", "--json", "--firmware-root"])

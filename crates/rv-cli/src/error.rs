@@ -79,8 +79,5 @@ pub enum AppError {
     #[error("boot sector write failed: {message}")]
     WriteBootSector { message: String },
     #[error("write-disk permission denied by safety policy for {device}: {reasons}")]
-    WriteDiskInvalidDevice {
-        device: PathBuf,
-        reasons: String,
-    },
+    WriteDiskInvalidDevice { device: PathBuf, reasons: String },
 }

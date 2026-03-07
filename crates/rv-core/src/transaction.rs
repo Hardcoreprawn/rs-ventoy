@@ -357,12 +357,12 @@ where
                 path: path.to_path_buf(),
             });
         }
-        source_file
-            .seek(SeekFrom::Start(0))
-            .map_err(|source_err| TransactionError::SeekCopySource {
+        source_file.seek(SeekFrom::Start(0)).map_err(|source_err| {
+            TransactionError::SeekCopySource {
                 path: source.to_path_buf(),
                 source: source_err,
-            })?;
+            }
+        })?;
         replay_crc_prefix(&mut source_file, source, copied_bytes, &mut hasher)?;
     }
 
@@ -376,12 +376,12 @@ where
     while copied_bytes < source_size {
         let remaining = (source_size - copied_bytes) as usize;
         let mut chunk = vec![0_u8; remaining.min(chunk_size)];
-        source_file
-            .read_exact(&mut chunk)
-            .map_err(|source_err| TransactionError::ReadCopySource {
+        source_file.read_exact(&mut chunk).map_err(|source_err| {
+            TransactionError::ReadCopySource {
                 path: source.to_path_buf(),
                 source: source_err,
-            })?;
+            }
+        })?;
 
         let write_offset = device_offset + copied_bytes;
         target_file
@@ -437,12 +437,12 @@ fn replay_crc_prefix(
     mut prefix_len: u64,
     hasher: &mut Hasher,
 ) -> Result<(), TransactionError> {
-    source_file
-        .seek(SeekFrom::Start(0))
-        .map_err(|source_err| TransactionError::SeekCopySource {
+    source_file.seek(SeekFrom::Start(0)).map_err(|source_err| {
+        TransactionError::SeekCopySource {
             path: source.to_path_buf(),
             source: source_err,
-        })?;
+        }
+    })?;
 
     let mut buf = vec![0_u8; 1024 * 1024];
     while prefix_len > 0 {
@@ -485,13 +485,12 @@ fn load_copy_checkpoint(
         path: path.to_path_buf(),
         source,
     })?;
-    let checkpoint =
-        serde_json::from_slice::<FileCopyCheckpoint>(&content).map_err(|source| {
-            TransactionError::ParseCopyCheckpoint {
-                path: path.to_path_buf(),
-                source,
-            }
-        })?;
+    let checkpoint = serde_json::from_slice::<FileCopyCheckpoint>(&content).map_err(|source| {
+        TransactionError::ParseCopyCheckpoint {
+            path: path.to_path_buf(),
+            source,
+        }
+    })?;
     Ok(Some(checkpoint))
 }
 
@@ -862,8 +861,8 @@ mod tests {
     use super::{
         copy_file_sparse, execute_plan, execute_plan_with_rollback_metadata, safe_write_bytes,
         write_boot_sector, BootSectorType, BootSectorWriteRequest, DeviceType, FileCopyCheckpoint,
-        GuardedWriteDevice, GuardedWriteRequest, TransactionError, TransactionMode,
-        TransactionOp, TransactionPlan,
+        GuardedWriteDevice, GuardedWriteRequest, TransactionError, TransactionMode, TransactionOp,
+        TransactionPlan,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -1403,7 +1402,10 @@ mod tests {
         )
         .expect_err("first run should interrupt");
 
-        assert!(matches!(interrupt, TransactionError::CopyInterrupted { .. }));
+        assert!(matches!(
+            interrupt,
+            TransactionError::CopyInterrupted { .. }
+        ));
 
         let resumed = copy_file_sparse(
             &source_path,
