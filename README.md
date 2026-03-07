@@ -77,6 +77,18 @@ Quick local loop:
 - `./scripts/vm-smoke-test.sh --timeout 8`
 - `./scripts/vm-smoke-test.sh --keep --timeout 8` (keeps disk image/log artifacts for inspection)
 
+## Releases
+
+Official releases available at [GitHub Releases](https://github.com/ventoy/Ventoy/releases).
+
+For release process and version numbering, see `docs/RELEASE.md`.
+
+Releases include:
+- Pre-built binaries for x86_64 and ARM64
+- SHA256 checksums for verification
+- Compatibility matrix results
+- Full documentation
+
 ## Planning and backlog
 
 - Execution milestones: `docs/EXECUTION_PLAN.md`
@@ -84,6 +96,7 @@ Quick local loop:
 - Compatibility matrix: `docs/COMPAT_MATRIX.md`
 - Matrix runner: `scripts/run-matrix.sh`
 - Benchmarks: `docs/BENCHMARKS.md`
+- Release process: `docs/RELEASE.md`
 
 ## Principles
 
