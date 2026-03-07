@@ -1,0 +1,41 @@
+name: Usage Signals
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect-usage-signals:
+    name: Collect ISO Usage Signals
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Ensure script is executable
+        run: chmod +x scripts/update-usage-signals.sh
+
+      - name: Collect Steam + DistroWatch signals
+        run: ./scripts/update-usage-signals.sh
+
+      - name: Upload usage signal artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: usage-signals-${{ github.run_id }}
+          path: data/usage-signals/
+          retention-days: 90
+
+      - name: Print summary
+        run: |
+          echo "## Usage Signals Snapshot" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Collected from:" >> $GITHUB_STEP_SUMMARY
+          echo "- Steam Hardware Survey" >> $GITHUB_STEP_SUMMARY
+          echo "- DistroWatch popularity" >> $GITHUB_STEP_SUMMARY
+          echo "- DistroWatch latest release RSS" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          jq -r '.steam_os_signals[] | "- \(.name): \(.share_pct)% (Δ \((.delta_pct_points // 0)))"' data/usage-signals/latest.json | head -10 >> $GITHUB_STEP_SUMMARY

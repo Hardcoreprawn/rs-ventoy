@@ -32,3 +32,10 @@ This matrix defines target environments for the first practical release slice.
 - Run the matrix script on each PR touching CLI/core/platform behavior.
 - Capture output logs as CI artifacts once toolchain-enabled CI jobs are active.
 - Treat regressions in deterministic output as release blockers.
+
+## Usage signal cadence
+
+- Collect Steam Hardware Survey and DistroWatch signals weekly via `.github/workflows/usage-signals.yml`.
+- Track snapshots in `data/usage-signals/latest.json` and `data/usage-signals/history/*.json`.
+- Use `config/iso-watchlist.json` to define which distro families stay in active ISO testing.
+- Promote or demote ISO families in nightly/weekly test lanes based on observed movement trends.

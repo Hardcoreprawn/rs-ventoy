@@ -95,6 +95,9 @@ Releases include:
 - Actionable issues list: `docs/ISSUE_BACKLOG.md`
 - Compatibility matrix: `docs/COMPAT_MATRIX.md`
 - Matrix runner: `scripts/run-matrix.sh`
+- ISO usage signal collector: `scripts/update-usage-signals.sh`
+- ISO priority watchlist: `config/iso-watchlist.json`
+- Weekly usage signal workflow: `.github/workflows/usage-signals.yml`
 - Benchmarks: `docs/BENCHMARKS.md`
 - Release process: `docs/RELEASE.md`
 - Ventoy integration guide: `docs/VENTOY_INTEGRATION.md`

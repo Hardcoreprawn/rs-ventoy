@@ -1,0 +1,332 @@
+{
+  "generated_at_utc": "2026-03-07T20:12:55Z",
+  "sources": {
+    "steam_hardware_survey": "https://store.steampowered.com/hwsurvey/Steam-Hardware-Software-Survey-Welcome-to-Steam",
+    "distrowatch_popularity": "https://distrowatch.com/dwres.php?resource=popularity",
+    "distrowatch_latest_rss": "https://distrowatch.com/news/dwd.xml"
+  },
+  "steam_os_signals": [
+    {
+      "name": "Windows",
+      "share_pct": 96.61,
+      "delta_pct_points": null
+    },
+    {
+      "name": "OSX",
+      "share_pct": 1.16,
+      "delta_pct_points": null
+    },
+    {
+      "name": "Linux",
+      "share_pct": 2.23,
+      "delta_pct_points": null
+    },
+    {
+      "name": "Windows 11 64 bit",
+      "share_pct": 56.28,
+      "delta_pct_points": -10.43
+    },
+    {
+      "name": "Windows 10 64 bit",
+      "share_pct": 40.25,
+      "delta_pct_points": 12.46
+    },
+    {
+      "name": "Arch Linux 64 bit",
+      "share_pct": 0.19,
+      "delta_pct_points": 0.19
+    },
+    {
+      "name": "Linux Mint 22.3 64 bit",
+      "share_pct": 0.14,
+      "delta_pct_points": 0.06
+    },
+    {
+      "name": "Ubuntu Core 24 64 bit",
+      "share_pct": 0.08,
+      "delta_pct_points": -0.05
+    },
+    {
+      "name": "Ubuntu 24.04.3 LTS 64 bit",
+      "share_pct": 0.06,
+      "delta_pct_points": -0.07
+    }
+  ],
+  "distrowatch_top_rankings": [
+    {
+      "rank": 1,
+      "name": "CachyOS",
+      "slug": "cachyos",
+      "hits_today": 4007,
+      "hits_yesterday": 4004,
+      "trend": "up",
+      "hits_delta": 3
+    },
+    {
+      "rank": 2,
+      "name": "Mint",
+      "slug": "mint",
+      "hits_today": 2598,
+      "hits_yesterday": 2601,
+      "trend": "down",
+      "hits_delta": -3
+    },
+    {
+      "rank": 3,
+      "name": "MX Linux",
+      "slug": "mx",
+      "hits_today": 1967,
+      "hits_yesterday": 1967,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 4,
+      "name": "Debian",
+      "slug": "debian",
+      "hits_today": 1581,
+      "hits_yesterday": 1580,
+      "trend": "up",
+      "hits_delta": 1
+    },
+    {
+      "rank": 5,
+      "name": "EndeavourOS",
+      "slug": "endeavour",
+      "hits_today": 1394,
+      "hits_yesterday": 1397,
+      "trend": "down",
+      "hits_delta": -3
+    },
+    {
+      "rank": 6,
+      "name": "Pop!_OS",
+      "slug": "popos",
+      "hits_today": 1372,
+      "hits_yesterday": 1372,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 7,
+      "name": "Manjaro",
+      "slug": "manjaro",
+      "hits_today": 1133,
+      "hits_yesterday": 1133,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 8,
+      "name": "Zorin",
+      "slug": "zorin",
+      "hits_today": 1127,
+      "hits_yesterday": 1125,
+      "trend": "up",
+      "hits_delta": 2
+    },
+    {
+      "rank": 9,
+      "name": "Fedora",
+      "slug": "fedora",
+      "hits_today": 1074,
+      "hits_yesterday": 1073,
+      "trend": "up",
+      "hits_delta": 1
+    },
+    {
+      "rank": 10,
+      "name": "Ubuntu",
+      "slug": "ubuntu",
+      "hits_today": 1057,
+      "hits_yesterday": 1057,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 11,
+      "name": "AnduinOS",
+      "slug": "anduin",
+      "hits_today": 846,
+      "hits_yesterday": 844,
+      "trend": "up",
+      "hits_delta": 2
+    },
+    {
+      "rank": 12,
+      "name": "openSUSE",
+      "slug": "opensuse",
+      "hits_today": 782,
+      "hits_yesterday": 782,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 13,
+      "name": "Nobara",
+      "slug": "nobara",
+      "hits_today": 707,
+      "hits_yesterday": 707,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 14,
+      "name": "elementary",
+      "slug": "elementary",
+      "hits_today": 591,
+      "hits_yesterday": 591,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 15,
+      "name": "NixOS",
+      "slug": "nixos",
+      "hits_today": 565,
+      "hits_yesterday": 565,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 16,
+      "name": "Bluestar",
+      "slug": "bluestar",
+      "hits_today": 542,
+      "hits_yesterday": 542,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 17,
+      "name": "KDE neon",
+      "slug": "kdeneon",
+      "hits_today": 520,
+      "hits_yesterday": 520,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 18,
+      "name": "antiX",
+      "slug": "antix",
+      "hits_today": 514,
+      "hits_yesterday": 514,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 19,
+      "name": "BigLinux",
+      "slug": "biglinux",
+      "hits_today": 485,
+      "hits_yesterday": 484,
+      "trend": "up",
+      "hits_delta": 1
+    },
+    {
+      "rank": 20,
+      "name": "Bazzite",
+      "slug": "bazzite",
+      "hits_today": 468,
+      "hits_yesterday": 466,
+      "trend": "up",
+      "hits_delta": 2
+    },
+    {
+      "rank": 21,
+      "name": "Garuda",
+      "slug": "garuda",
+      "hits_today": 468,
+      "hits_yesterday": 468,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 22,
+      "name": "Arch",
+      "slug": "arch",
+      "hits_today": 451,
+      "hits_yesterday": 449,
+      "trend": "up",
+      "hits_delta": 2
+    },
+    {
+      "rank": 23,
+      "name": "Q4OS",
+      "slug": "q4os",
+      "hits_today": 437,
+      "hits_yesterday": 437,
+      "trend": "flat",
+      "hits_delta": 0
+    },
+    {
+      "rank": 24,
+      "name": "TUXEDO",
+      "slug": "tuxedo",
+      "hits_today": 428,
+      "hits_yesterday": 426,
+      "trend": "up",
+      "hits_delta": 2
+    },
+    {
+      "rank": 25,
+      "name": "FreeBSD",
+      "slug": "freebsd",
+      "hits_today": 403,
+      "hits_yesterday": 403,
+      "trend": "flat",
+      "hits_delta": 0
+    }
+  ],
+  "distrowatch_latest_releases": [
+    {
+      "title": "Soplos Beta-1.0.4",
+      "published_at": "Sat, 07 Mar 2026 17:34:29 +0000"
+    },
+    {
+      "title": "Zenclora 2.0",
+      "published_at": "Sat, 07 Mar 2026 15:09:17 +0000"
+    },
+    {
+      "title": "Senpai 20260306",
+      "published_at": "Sat, 07 Mar 2026 14:06:48 +0000"
+    },
+    {
+      "title": "BigLinux 2026-03-07",
+      "published_at": "Sat, 07 Mar 2026 10:05:05 +0000"
+    },
+    {
+      "title": "openmamba 20260307",
+      "published_at": "Sat, 07 Mar 2026 06:24:48 +0000"
+    },
+    {
+      "title": "Synex 13-u6",
+      "published_at": "Fri, 06 Mar 2026 22:39:21 +0000"
+    },
+    {
+      "title": "Ezarcher 2603-1",
+      "published_at": "Fri, 06 Mar 2026 21:56:46 +0000"
+    },
+    {
+      "title": "FreeBSD 14.4",
+      "published_at": "Fri, 06 Mar 2026 21:10:02 +0000"
+    },
+    {
+      "title": "Bluestar 6.19.6",
+      "published_at": "Fri, 06 Mar 2026 19:15:45 +0000"
+    },
+    {
+      "title": "AUSTRUMI 5.2.0",
+      "published_at": "Fri, 06 Mar 2026 17:07:45 +0000"
+    },
+    {
+      "title": "HackerOS 4.4",
+      "published_at": "Fri, 06 Mar 2026 10:33:53 +0000"
+    },
+    {
+      "title": "RengeOS 2026.03.06",
+      "published_at": "Fri, 06 Mar 2026 09:07:20 +0000"
+    }
+  ]
+}
