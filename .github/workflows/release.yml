@@ -134,8 +134,13 @@ jobs:
           # Copy binary and documentation
           cp "target/${{ matrix.target }}/release/${{ matrix.binary }}" \
              "rs-ventoy-${{ needs.create-release.outputs.version }}/bin/"
-          cp README.md LICENSE \
+           cp README.md \
              "rs-ventoy-${{ needs.create-release.outputs.version }}/"
+           if [ -f LICENSE ]; then
+            cp LICENSE "rs-ventoy-${{ needs.create-release.outputs.version }}/"
+           elif [ -f COPYING ]; then
+            cp COPYING "rs-ventoy-${{ needs.create-release.outputs.version }}/"
+           fi
           cp -r docs/ \
              "rs-ventoy-${{ needs.create-release.outputs.version }}/"
           
