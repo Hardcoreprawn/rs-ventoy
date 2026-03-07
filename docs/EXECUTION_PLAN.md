@@ -32,6 +32,7 @@ Progress:
 - Completed: guarded write primitives (`safe_write_bytes`) with confirmation/capacity/device-type enforcement and CLI demo coverage
 - Completed: GPT/MBR partition table discovery with typed partition model and CLI inspection command (`partitions`)
 - Completed: writable device validation (`validate_writable_device`) with removable/mount/capacity checks and CLI command (`validate-device`)
+- Completed: resumable sparse file copy primitive (`copy_file_sparse`) with per-chunk checkpoint metadata and CRC32 resume validation
 
 ## Milestone 2: Read-only parity foundation
 
@@ -54,7 +55,7 @@ Scope:
 - Dry-run mode for every mutating action (✓ complete)
 - Transaction metadata + rollback behavior (✓ complete)
 - Failure-injection tests (✓ complete)
-- **Next: guarded block device write primitives**
+- **Next: Secure Boot workflow and compatibility documentation**
   - Safe bytes write to arbitrary device offset with capacity checks
   - USB/removable device validation and rejection of system drives
   - Boot sector write operations (MBR/VBR/GPT rewrite)
@@ -66,7 +67,12 @@ Definition of done:
 - Write actions are explicitly confirmed and traceable (✓)
 - **New: write primitives suite passes with 20+ tests**
 - **New: safe_write_bytes prevents writes to non-removable devices**
+- **New: copy_file_sparse resumes after interruption with checkpoint + CRC validation**
 - **New: end-to-end workflow acceptance test succeeds**
+
+Progress note:
+- End-to-end write workflow shipped as `write-disk` with device validation, dry-run/apply safety confirmation, and checkpoint-aware copy execution.
+- Read-only firmware detection shipped with `detect_efi_firmware`/`list_efi_boot_entries` and CLI surface for BIOS vs UEFI inspection.
 
 Estimated effort: 5-7 PRs (RV-015 through RV-020)
 

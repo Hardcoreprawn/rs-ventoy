@@ -2,6 +2,7 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use crc32fast::Hasher;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,16 @@ pub struct GuardedWriteRequest {
     pub require_confirmation: bool,
     pub confirmed: bool,
     pub mode: TransactionMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileCopyCheckpoint {
+    pub source_path: String,
+    pub device_path: String,
+    pub device_offset_bytes: u64,
+    pub total_bytes: u64,
+    pub copied_bytes: u64,
+    pub crc32: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +191,336 @@ pub enum TransactionError {
         #[source]
         source: std::io::Error,
     },
+    #[error("copy_file_sparse requires chunk_size > 0")]
+    InvalidChunkSize,
+    #[error("failed to read source metadata for copy: {path}")]
+    CopySourceMetadata {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to open source file for copy: {path}")]
+    OpenCopySource {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to seek source file for copy: {path}")]
+    SeekCopySource {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to read source file for copy: {path}")]
+    ReadCopySource {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to open copy target: {path}")]
+    OpenCopyTarget {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to seek copy target: {path}")]
+    SeekCopyTarget {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to write copy target: {path}")]
+    WriteCopyTarget {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to parse copy checkpoint metadata: {path}")]
+    ParseCopyCheckpoint {
+        path: PathBuf,
+        #[source]
+        source: serde_json::Error,
+    },
+    #[error("failed to write copy checkpoint metadata: {path}")]
+    WriteCopyCheckpoint {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("copy checkpoint does not match current request: {path}")]
+    CopyCheckpointMismatch { path: PathBuf },
+    #[error("copy checkpoint CRC mismatch for resume validation: {path}")]
+    CopyCheckpointCrcMismatch { path: PathBuf },
+    #[error("copy interrupted after {copied_bytes} bytes")]
+    CopyInterrupted { copied_bytes: u64 },
+}
+
+pub fn copy_file_sparse<F>(
+    source: &Path,
+    device_offset: u64,
+    device: &GuardedWriteDevice,
+    chunk_size: usize,
+    rollback_metadata_path: Option<&Path>,
+    mode: TransactionMode,
+    mut progress_fn: F,
+) -> Result<TransactionRecord, TransactionError>
+where
+    F: FnMut(u64, u64) -> bool,
+{
+    if chunk_size == 0 {
+        return Err(TransactionError::InvalidChunkSize);
+    }
+
+    if device.device_type != DeviceType::Block {
+        return Err(TransactionError::UnsupportedDeviceType {
+            path: device.path.clone(),
+        });
+    }
+
+    if !device.removable {
+        return Err(TransactionError::NonRemovableDevice {
+            path: device.path.clone(),
+        });
+    }
+
+    let source_size = fs::metadata(source)
+        .map_err(|source_err| TransactionError::CopySourceMetadata {
+            path: source.to_path_buf(),
+            source: source_err,
+        })?
+        .len();
+
+    let Some(copy_end) = device_offset.checked_add(source_size) else {
+        return Err(TransactionError::InsufficientCapacity {
+            path: device.path.clone(),
+            offset_bytes: device_offset,
+            write_len: source_size as usize,
+            device_size_bytes: device.size_bytes,
+        });
+    };
+
+    if copy_end > device.size_bytes {
+        return Err(TransactionError::InsufficientCapacity {
+            path: device.path.clone(),
+            offset_bytes: device_offset,
+            write_len: source_size as usize,
+            device_size_bytes: device.size_bytes,
+        });
+    }
+
+    if mode == TransactionMode::DryRun {
+        let _ = progress_fn(source_size, source_size);
+        return Ok(TransactionRecord {
+            operation: "copy_file_sparse".to_string(),
+            path: device.path.clone(),
+            applied: false,
+            rollback_hint: rollback_metadata_path
+                .map(|p| format!("resume metadata at {}", p.display())),
+        });
+    }
+
+    let mut source_file = fs::OpenOptions::new()
+        .read(true)
+        .open(source)
+        .map_err(|source_err| TransactionError::OpenCopySource {
+            path: source.to_path_buf(),
+            source: source_err,
+        })?;
+
+    let mut target_file = fs::OpenOptions::new()
+        .write(true)
+        .open(&device.path)
+        .map_err(|source_err| TransactionError::OpenCopyTarget {
+            path: device.path.clone(),
+            source: source_err,
+        })?;
+
+    let checkpoint = load_copy_checkpoint(rollback_metadata_path)?;
+    let mut copied_bytes = 0_u64;
+    let mut hasher = Hasher::new();
+
+    if let (Some(path), Some(saved)) = (rollback_metadata_path, checkpoint.as_ref()) {
+        if saved.source_path != source.display().to_string()
+            || saved.device_path != device.path.display().to_string()
+            || saved.device_offset_bytes != device_offset
+            || saved.total_bytes != source_size
+        {
+            return Err(TransactionError::CopyCheckpointMismatch {
+                path: path.to_path_buf(),
+            });
+        }
+
+        copied_bytes = saved.copied_bytes;
+        let resume_crc = crc32_for_prefix(&mut source_file, source, copied_bytes)?;
+        if resume_crc != saved.crc32 {
+            return Err(TransactionError::CopyCheckpointCrcMismatch {
+                path: path.to_path_buf(),
+            });
+        }
+        source_file
+            .seek(SeekFrom::Start(0))
+            .map_err(|source_err| TransactionError::SeekCopySource {
+                path: source.to_path_buf(),
+                source: source_err,
+            })?;
+        replay_crc_prefix(&mut source_file, source, copied_bytes, &mut hasher)?;
+    }
+
+    source_file
+        .seek(SeekFrom::Start(copied_bytes))
+        .map_err(|source_err| TransactionError::SeekCopySource {
+            path: source.to_path_buf(),
+            source: source_err,
+        })?;
+
+    while copied_bytes < source_size {
+        let remaining = (source_size - copied_bytes) as usize;
+        let mut chunk = vec![0_u8; remaining.min(chunk_size)];
+        source_file
+            .read_exact(&mut chunk)
+            .map_err(|source_err| TransactionError::ReadCopySource {
+                path: source.to_path_buf(),
+                source: source_err,
+            })?;
+
+        let write_offset = device_offset + copied_bytes;
+        target_file
+            .seek(SeekFrom::Start(write_offset))
+            .map_err(|source_err| TransactionError::SeekCopyTarget {
+                path: device.path.clone(),
+                source: source_err,
+            })?;
+        target_file
+            .write_all(&chunk)
+            .map_err(|source_err| TransactionError::WriteCopyTarget {
+                path: device.path.clone(),
+                source: source_err,
+            })?;
+
+        copied_bytes += chunk.len() as u64;
+        hasher.update(&chunk);
+
+        persist_copy_checkpoint(
+            rollback_metadata_path,
+            &FileCopyCheckpoint {
+                source_path: source.display().to_string(),
+                device_path: device.path.display().to_string(),
+                device_offset_bytes: device_offset,
+                total_bytes: source_size,
+                copied_bytes,
+                crc32: hasher.clone().finalize(),
+            },
+        )?;
+
+        if !progress_fn(copied_bytes, source_size) {
+            return Err(TransactionError::CopyInterrupted { copied_bytes });
+        }
+    }
+
+    Ok(TransactionRecord {
+        operation: "copy_file_sparse".to_string(),
+        path: device.path.clone(),
+        applied: true,
+        rollback_hint: rollback_metadata_path.map(|p| {
+            format!(
+                "resume metadata at {} (copied_bytes={})",
+                p.display(),
+                copied_bytes
+            )
+        }),
+    })
+}
+
+fn replay_crc_prefix(
+    source_file: &mut fs::File,
+    source: &Path,
+    mut prefix_len: u64,
+    hasher: &mut Hasher,
+) -> Result<(), TransactionError> {
+    source_file
+        .seek(SeekFrom::Start(0))
+        .map_err(|source_err| TransactionError::SeekCopySource {
+            path: source.to_path_buf(),
+            source: source_err,
+        })?;
+
+    let mut buf = vec![0_u8; 1024 * 1024];
+    while prefix_len > 0 {
+        let read_len = (prefix_len as usize).min(buf.len());
+        source_file
+            .read_exact(&mut buf[..read_len])
+            .map_err(|source_err| TransactionError::ReadCopySource {
+                path: source.to_path_buf(),
+                source: source_err,
+            })?;
+        hasher.update(&buf[..read_len]);
+        prefix_len -= read_len as u64;
+    }
+
+    Ok(())
+}
+
+fn crc32_for_prefix(
+    source_file: &mut fs::File,
+    source: &Path,
+    prefix_len: u64,
+) -> Result<u32, TransactionError> {
+    let mut hasher = Hasher::new();
+    replay_crc_prefix(source_file, source, prefix_len, &mut hasher)?;
+    Ok(hasher.finalize())
+}
+
+fn load_copy_checkpoint(
+    rollback_metadata_path: Option<&Path>,
+) -> Result<Option<FileCopyCheckpoint>, TransactionError> {
+    let Some(path) = rollback_metadata_path else {
+        return Ok(None);
+    };
+
+    if !path.exists() {
+        return Ok(None);
+    }
+
+    let content = fs::read(path).map_err(|source| TransactionError::WriteCopyCheckpoint {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let checkpoint =
+        serde_json::from_slice::<FileCopyCheckpoint>(&content).map_err(|source| {
+            TransactionError::ParseCopyCheckpoint {
+                path: path.to_path_buf(),
+                source,
+            }
+        })?;
+    Ok(Some(checkpoint))
+}
+
+fn persist_copy_checkpoint(
+    rollback_metadata_path: Option<&Path>,
+    checkpoint: &FileCopyCheckpoint,
+) -> Result<(), TransactionError> {
+    let Some(path) = rollback_metadata_path else {
+        return Ok(());
+    };
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|source| TransactionError::WriteCopyCheckpoint {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    }
+
+    let payload = serde_json::to_vec_pretty(checkpoint).map_err(|source| {
+        TransactionError::ParseCopyCheckpoint {
+            path: path.to_path_buf(),
+            source,
+        }
+    })?;
+
+    fs::write(path, payload).map_err(|source| TransactionError::WriteCopyCheckpoint {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 pub fn safe_write_bytes(
@@ -519,9 +860,10 @@ fn transaction_mode_label(mode: TransactionMode) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        execute_plan, execute_plan_with_rollback_metadata, safe_write_bytes, write_boot_sector,
-        BootSectorType, BootSectorWriteRequest, DeviceType, GuardedWriteDevice,
-        GuardedWriteRequest, TransactionError, TransactionMode, TransactionOp, TransactionPlan,
+        copy_file_sparse, execute_plan, execute_plan_with_rollback_metadata, safe_write_bytes,
+        write_boot_sector, BootSectorType, BootSectorWriteRequest, DeviceType, FileCopyCheckpoint,
+        GuardedWriteDevice, GuardedWriteRequest, TransactionError, TransactionMode,
+        TransactionOp, TransactionPlan,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -982,6 +1324,174 @@ mod tests {
         assert_eq!(disk_contents[511], 0xAA);
 
         fs::remove_dir_all(root).expect("cleanup GPT boot sector test directory");
+    }
+
+    #[test]
+    fn copy_file_sparse_apply_succeeds_for_large_file() {
+        let root = unique_root("rv_copy_sparse_success");
+        fs::create_dir_all(&root).expect("create copy sparse root");
+
+        let source_path = root.join("source.iso");
+        let mut source = vec![0_u8; 12 * 1024 * 1024];
+        for (idx, byte) in source.iter_mut().enumerate() {
+            *byte = (idx % 251) as u8;
+        }
+        fs::write(&source_path, &source).expect("write source file");
+
+        let device_path = root.join("device.bin");
+        fs::write(&device_path, vec![0_u8; source.len() + 4096]).expect("write device file");
+        let checkpoint_path = root.join("rv-state/copy-checkpoint.json");
+
+        let record = copy_file_sparse(
+            &source_path,
+            2048,
+            &GuardedWriteDevice {
+                path: device_path.clone(),
+                removable: true,
+                size_bytes: (source.len() + 4096) as u64,
+                device_type: DeviceType::Block,
+            },
+            1024 * 1024,
+            Some(checkpoint_path.as_path()),
+            TransactionMode::Apply,
+            |_, _| true,
+        )
+        .expect("copy sparse apply should succeed");
+
+        assert!(record.applied);
+
+        let device = fs::read(&device_path).expect("read device contents");
+        assert_eq!(&device[2048..(2048 + source.len())], &source[..]);
+
+        let checkpoint = fs::read_to_string(&checkpoint_path).expect("read checkpoint file");
+        let parsed: FileCopyCheckpoint =
+            serde_json::from_str(&checkpoint).expect("parse checkpoint json");
+        assert_eq!(parsed.copied_bytes, source.len() as u64);
+
+        fs::remove_dir_all(root).expect("cleanup copy sparse success directory");
+    }
+
+    #[test]
+    fn copy_file_sparse_resume_after_interrupt() {
+        let root = unique_root("rv_copy_sparse_resume");
+        fs::create_dir_all(&root).expect("create copy sparse resume root");
+
+        let source_path = root.join("source.iso");
+        let mut source = vec![0_u8; 10 * 1024 * 1024];
+        for (idx, byte) in source.iter_mut().enumerate() {
+            *byte = (idx % 199) as u8;
+        }
+        fs::write(&source_path, &source).expect("write source file");
+
+        let device_path = root.join("device.bin");
+        fs::write(&device_path, vec![0_u8; source.len() + 8192]).expect("write device file");
+        let checkpoint_path = root.join("rv-state/copy-checkpoint.json");
+
+        let interrupt = copy_file_sparse(
+            &source_path,
+            4096,
+            &GuardedWriteDevice {
+                path: device_path.clone(),
+                removable: true,
+                size_bytes: (source.len() + 8192) as u64,
+                device_type: DeviceType::Block,
+            },
+            1024 * 1024,
+            Some(checkpoint_path.as_path()),
+            TransactionMode::Apply,
+            |copied, _| copied < (4 * 1024 * 1024),
+        )
+        .expect_err("first run should interrupt");
+
+        assert!(matches!(interrupt, TransactionError::CopyInterrupted { .. }));
+
+        let resumed = copy_file_sparse(
+            &source_path,
+            4096,
+            &GuardedWriteDevice {
+                path: device_path.clone(),
+                removable: true,
+                size_bytes: (source.len() + 8192) as u64,
+                device_type: DeviceType::Block,
+            },
+            1024 * 1024,
+            Some(checkpoint_path.as_path()),
+            TransactionMode::Apply,
+            |_, _| true,
+        )
+        .expect("resume should complete copy");
+
+        assert!(resumed.applied);
+
+        let device = fs::read(&device_path).expect("read resumed device contents");
+        assert_eq!(&device[4096..(4096 + source.len())], &source[..]);
+
+        fs::remove_dir_all(root).expect("cleanup copy sparse resume directory");
+    }
+
+    #[test]
+    fn copy_file_sparse_rejects_resume_with_crc_mismatch() {
+        let root = unique_root("rv_copy_sparse_crc_mismatch");
+        fs::create_dir_all(&root).expect("create copy sparse crc root");
+
+        let source_path = root.join("source.iso");
+        let mut source = vec![0_u8; 6 * 1024 * 1024];
+        for (idx, byte) in source.iter_mut().enumerate() {
+            *byte = (idx % 137) as u8;
+        }
+        fs::write(&source_path, &source).expect("write source file");
+
+        let device_path = root.join("device.bin");
+        fs::write(&device_path, vec![0_u8; source.len() + 4096]).expect("write device file");
+        let checkpoint_path = root.join("rv-state/copy-checkpoint.json");
+
+        let _ = copy_file_sparse(
+            &source_path,
+            1024,
+            &GuardedWriteDevice {
+                path: device_path.clone(),
+                removable: true,
+                size_bytes: (source.len() + 4096) as u64,
+                device_type: DeviceType::Block,
+            },
+            1024 * 1024,
+            Some(checkpoint_path.as_path()),
+            TransactionMode::Apply,
+            |copied, _| copied < (2 * 1024 * 1024),
+        );
+
+        let checkpoint_body = fs::read_to_string(&checkpoint_path).expect("read checkpoint");
+        let mut checkpoint: FileCopyCheckpoint =
+            serde_json::from_str(&checkpoint_body).expect("parse checkpoint");
+        checkpoint.crc32 = checkpoint.crc32.wrapping_add(1);
+        fs::write(
+            &checkpoint_path,
+            serde_json::to_vec_pretty(&checkpoint).expect("serialize tampered checkpoint"),
+        )
+        .expect("write tampered checkpoint");
+
+        let error = copy_file_sparse(
+            &source_path,
+            1024,
+            &GuardedWriteDevice {
+                path: device_path,
+                removable: true,
+                size_bytes: (source.len() + 4096) as u64,
+                device_type: DeviceType::Block,
+            },
+            1024 * 1024,
+            Some(checkpoint_path.as_path()),
+            TransactionMode::Apply,
+            |_, _| true,
+        )
+        .expect_err("resume should fail with crc mismatch");
+
+        assert!(matches!(
+            error,
+            TransactionError::CopyCheckpointCrcMismatch { .. }
+        ));
+
+        fs::remove_dir_all(root).expect("cleanup copy sparse crc directory");
     }
 
     #[test]

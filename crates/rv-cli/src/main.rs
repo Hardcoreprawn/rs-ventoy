@@ -1,11 +1,11 @@
 use clap::{Parser, Subcommand};
 use rv_core::{
-    baseline_parity_items, execute_plan_with_rollback_metadata, generate_grub_menu_for_root,
-    generate_grub_menu_for_root_with_config, list_partitions, load_boot_menu_config,
-    load_config_or_default, safe_write_bytes, scan_media, write_boot_sector, write_grub_menu,
-    BootSectorType, BootSectorWriteRequest, DeviceType, GuardedWriteDevice, GuardedWriteRequest,
-    MediaCandidate, MediaKind, PartitionTableKind, RewriteConfig, TransactionMode, TransactionOp,
-    TransactionPlan,
+    baseline_parity_items, copy_file_sparse, execute_plan_with_rollback_metadata,
+    generate_grub_menu_for_root, generate_grub_menu_for_root_with_config, list_partitions,
+    load_boot_menu_config, load_config_or_default, safe_write_bytes, scan_media,
+    write_boot_sector, write_grub_menu, BootSectorType, BootSectorWriteRequest, DeviceType,
+    GuardedWriteDevice, GuardedWriteRequest, MediaCandidate, MediaKind, PartitionTableKind,
+    RewriteConfig, TransactionMode, TransactionOp, TransactionPlan,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -33,6 +33,12 @@ enum BootSectorTypeArg {
 enum Commands {
     Plan,
     Probe,
+    FirmwareDetect {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+        #[arg(long, hide = true, default_value = "/sys/firmware/efi")]
+        firmware_root: PathBuf,
+    },
     BlockDevices {
         #[arg(long, default_value_t = false)]
         json: bool,
@@ -125,6 +131,28 @@ enum Commands {
         #[arg(long, hide = true)]
         backup_output: Option<PathBuf>,
     },
+    WriteDisk {
+        #[arg(long)]
+        candidate: PathBuf,
+        #[arg(long)]
+        device: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        device_offset: u64,
+        #[arg(long, default_value_t = 1024 * 1024)]
+        chunk_size: usize,
+        #[arg(long)]
+        rollback_metadata: Option<PathBuf>,
+        #[arg(long, default_value_t = true, conflicts_with = "apply")]
+        dry_run: bool,
+        #[arg(long, default_value_t = false)]
+        apply: bool,
+        #[arg(long)]
+        confirm: Option<String>,
+        #[arg(long, hide = true, default_value = "/sys/block")]
+        sys_block_root: PathBuf,
+        #[arg(long, hide = true, default_value = "/proc/mounts")]
+        proc_mounts: PathBuf,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -172,6 +200,22 @@ struct DeviceValidationJson {
     mount_points: Vec<String>,
     is_valid: bool,
     reasons: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct FirmwareBootEntryJson {
+    variable: String,
+    boot_number: String,
+    guid: String,
+    path: String,
+    data_size_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct FirmwareDetectJson {
+    mode: String,
+    efivars_path: Option<String>,
+    boot_entries: Vec<FirmwareBootEntryJson>,
 }
 
 fn media_kind_label(kind: MediaKind) -> &'static str {
@@ -239,6 +283,69 @@ fn run() -> Result<(), AppError> {
             let probe =
                 rv_platform::probe().map_err(|source| AppError::PlatformProbe { source })?;
             println!("os={} arch={}", probe.os, probe.arch);
+        }
+        Commands::FirmwareDetect {
+            json,
+            firmware_root,
+        } => {
+            let detected = rv_platform::detect_efi_firmware_from_root(&firmware_root)
+                .map_err(|source| AppError::FirmwareDetection { source })?;
+
+            if json {
+                let payload = match detected {
+                    rv_platform::FirmwareVars::EfiVars {
+                        efivars_path,
+                        boot_entries,
+                    } => FirmwareDetectJson {
+                        mode: "uefi".to_string(),
+                        efivars_path: Some(efivars_path.display().to_string()),
+                        boot_entries: boot_entries
+                            .into_iter()
+                            .map(|entry| FirmwareBootEntryJson {
+                                variable: entry.variable,
+                                boot_number: entry.boot_number,
+                                guid: entry.guid,
+                                path: entry.path.display().to_string(),
+                                data_size_bytes: entry.data_size_bytes,
+                            })
+                            .collect(),
+                    },
+                    rv_platform::FirmwareVars::BiosVars => FirmwareDetectJson {
+                        mode: "bios".to_string(),
+                        efivars_path: None,
+                        boot_entries: Vec::new(),
+                    },
+                };
+                let serialized = serde_json::to_string_pretty(&payload)
+                    .map_err(|source| AppError::SerializeScanJson { source })?;
+                println!("{serialized}");
+            } else {
+                match detected {
+                    rv_platform::FirmwareVars::EfiVars {
+                        efivars_path,
+                        boot_entries,
+                    } => {
+                        println!(
+                            "firmware_mode=uefi efivars_path={} boot_entries={}",
+                            efivars_path.display(),
+                            boot_entries.len()
+                        );
+                        for entry in boot_entries {
+                            println!(
+                                "- variable={} boot_number={} guid={} size_bytes={} path={}",
+                                entry.variable,
+                                entry.boot_number,
+                                entry.guid,
+                                entry.data_size_bytes,
+                                entry.path.display()
+                            );
+                        }
+                    }
+                    rv_platform::FirmwareVars::BiosVars => {
+                        println!("firmware_mode=bios boot_entries=0");
+                    }
+                }
+            }
         }
         Commands::BlockDevices { json } => {
             let devices = rv_platform::list_block_devices()
@@ -640,6 +747,95 @@ fn run() -> Result<(), AppError> {
                     backup_data.original_bytes.len()
                 );
             }
+        }
+        Commands::WriteDisk {
+            candidate,
+            device,
+            device_offset,
+            chunk_size,
+            rollback_metadata,
+            dry_run: _,
+            apply,
+            confirm,
+            sys_block_root,
+            proc_mounts,
+        } => {
+            if !candidate.exists() {
+                return Err(AppError::ScanPathNotFound { path: candidate });
+            }
+
+            if apply && confirm.as_deref() != Some("write") {
+                return Err(AppError::ConfirmationRequired {
+                    action: "write-disk apply",
+                    expected: "--confirm write",
+                });
+            }
+
+            let source_size = std::fs::metadata(&candidate)
+                .map_err(|source| AppError::ScanFailed {
+                    path: candidate.clone(),
+                    source,
+                })?
+                .len();
+
+            let validation = rv_platform::validate_writable_device_from_roots(
+                &device,
+                source_size,
+                &sys_block_root,
+                &proc_mounts,
+            )
+            .map_err(|source| AppError::ValidateDevice { source })?;
+
+            if !validation.is_valid {
+                return Err(AppError::WriteDiskInvalidDevice {
+                    device,
+                    reasons: validation.reasons.join(", "),
+                });
+            }
+
+            let mode = if apply {
+                TransactionMode::Apply
+            } else {
+                TransactionMode::DryRun
+            };
+
+            let guarded_device = GuardedWriteDevice {
+                path: validation.device.clone(),
+                removable: validation.removable,
+                size_bytes: validation.size_bytes,
+                device_type: DeviceType::Block,
+            };
+
+            let mut final_progress = 0_u64;
+            let record = copy_file_sparse(
+                &candidate,
+                device_offset,
+                &guarded_device,
+                chunk_size,
+                rollback_metadata.as_deref(),
+                mode,
+                |copied, _total| {
+                    final_progress = copied;
+                    true
+                },
+            )
+            .map_err(|source| AppError::Transaction { source })?;
+
+            println!(
+                "workflow=write-disk candidate={} device={} mode={:?} applied={} source_size_bytes={} copied_bytes={} offset={} chunk_size={} checkpoint={}",
+                candidate.display(),
+                validation.device.display(),
+                mode,
+                record.applied,
+                source_size,
+                final_progress,
+                device_offset,
+                chunk_size,
+                rollback_metadata
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "none".to_string())
+            );
         }
     }
 

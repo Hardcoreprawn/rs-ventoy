@@ -18,8 +18,8 @@ pub use partition::{
 };
 pub use scan::{scan_media, MediaCandidate, MediaKind};
 pub use transaction::{
-    execute_plan, execute_plan_with_rollback_metadata, safe_write_bytes, write_boot_sector,
-    BootSectorBackup, BootSectorType, BootSectorWriteRequest, DeviceType, GuardedWriteDevice,
-    GuardedWriteRequest, RollbackMetadata, TransactionError, TransactionMode, TransactionOp,
-    TransactionPlan, TransactionRecord,
+    copy_file_sparse, execute_plan, execute_plan_with_rollback_metadata, safe_write_bytes,
+    write_boot_sector, BootSectorBackup, BootSectorType, BootSectorWriteRequest, DeviceType,
+    FileCopyCheckpoint, GuardedWriteDevice, GuardedWriteRequest, RollbackMetadata,
+    TransactionError, TransactionMode, TransactionOp, TransactionPlan, TransactionRecord,
 };

@@ -8,7 +8,7 @@ Foundation phase:
 - Rust workspace and crate boundaries
 - Roadmap, backlog, and architecture docs
 - CI baseline for formatting, linting, and tests
-- MVP CLI commands: `plan`, `probe`, `block-devices`, `partitions`, `validate-device`, `config-check`, `scan`, `scan --json`, `write-boot-sector`
+- MVP CLI commands: `plan`, `probe`, `firmware-detect`, `block-devices`, `partitions`, `validate-device`, `config-check`, `scan`, `scan --json`, `write-boot-sector`, `write-disk`
 - Guarded write primitives with safety checks (removable device, capacity validation, explicit confirmation)
 - Boot sector write operations (MBR bootcode, GPT protective MBR) with backup/rollback support
 - Matrix script and full local quality gates passing
@@ -34,6 +34,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p rv-cli -- plan
 cargo run -p rv-cli -- probe
+cargo run -p rv-cli -- firmware-detect
+cargo run -p rv-cli -- firmware-detect --json
 cargo run -p rv-cli -- block-devices
 cargo run -p rv-cli -- block-devices --json
 cargo run -p rv-cli -- partitions --device /tmp/disk.img
@@ -49,6 +51,8 @@ cargo run -p rv-cli -- txn-demo --root /tmp/rv-demo --dry-run
 cargo run -p rv-cli -- txn-demo --root /tmp/rv-demo --apply --confirm apply
 cargo run -p rv-cli -- write-boot-sector --device /tmp/disk.img --size-bytes 1048576 --removable --bootloader-file bootloader.bin --sector-type mbr-bootcode --dry-run
 cargo run -p rv-cli -- write-boot-sector --device /tmp/disk.img --size-bytes 1048576 --removable --bootloader-file bootloader.bin --sector-type mbr-bootcode --apply --confirm write-boot-sector --backup-output backup.json
+cargo run -p rv-cli -- write-disk --candidate /tmp/media.iso --device /dev/sdb --dry-run
+cargo run -p rv-cli -- write-disk --candidate /tmp/media.iso --device /dev/sdb --apply --confirm write --rollback-metadata /tmp/rv-state/copy-checkpoint.json
 ```
 
 `txn-demo` writes rollback metadata to `rv-state/rollback.json` for both dry-run and apply modes.
@@ -60,6 +64,8 @@ cargo run -p rv-cli -- write-boot-sector --device /tmp/disk.img --size-bytes 104
 Boot profile matching/templates are configuration-driven in `config/boot-menu-profiles.json` so new ISO families can be added without code changes.
 If `--profile-config` is omitted, `build-boot-menu` automatically uses `config/boot-menu-profiles.json` when that file exists.
 `write-boot-sector` writes MBR bootcode (446 bytes) or GPT protective MBR (512 bytes) to a device with safety checks and backup creation. Use `--dry-run` to validate before applying.
+`write-disk` performs end-to-end candidate-to-device workflow: validates device safety, runs dry-run/apply copy with explicit confirmation, and can persist resume checkpoints via `--rollback-metadata`.
+`firmware-detect` reports BIOS vs UEFI mode and lists EFI Boot#### variables from `/sys/firmware/efi/efivars` when present.
 
 ## VM Testing
 
