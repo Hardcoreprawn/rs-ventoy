@@ -97,6 +97,7 @@ Releases include:
 - Matrix runner: `scripts/run-matrix.sh`
 - Benchmarks: `docs/BENCHMARKS.md`
 - Release process: `docs/RELEASE.md`
+- Ventoy integration guide: `docs/VENTOY_INTEGRATION.md`
 
 ## Principles
 
