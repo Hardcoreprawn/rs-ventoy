@@ -1,0 +1,55 @@
+{
+  "timeout_seconds": 10,
+  "default_entry": 0,
+  "iso_profiles": [
+    {
+      "name": "ubuntu-like",
+      "filename_contains": ["ubuntu", "kubuntu", "xubuntu", "lubuntu", "pop", "mint"],
+      "lines": [
+        "if [ -f (loop)/casper/vmlinuz ]; then",
+        "  linux (loop)/casper/vmlinuz boot=casper iso-scan/filename={{isofile}} noeject noprompt --",
+        "  initrd (loop)/casper/initrd",
+        "else",
+        "  echo \"Ubuntu-like profile did not match ISO layout\"",
+        "fi"
+      ]
+    },
+    {
+      "name": "debian-like",
+      "filename_contains": ["debian", "kali"],
+      "lines": [
+        "if [ -f (loop)/live/vmlinuz ]; then",
+        "  linux (loop)/live/vmlinuz boot=live findiso={{isofile}} components --",
+        "  initrd (loop)/live/initrd.img",
+        "elif [ -f (loop)/casper/vmlinuz ]; then",
+        "  linux (loop)/casper/vmlinuz boot=casper iso-scan/filename={{isofile}} noeject noprompt --",
+        "  initrd (loop)/casper/initrd",
+        "else",
+        "  echo \"Debian-like profile did not match ISO layout\"",
+        "fi"
+      ]
+    },
+    {
+      "name": "arch-like",
+      "filename_contains": ["arch", "manjaro", "endeavouros"],
+      "lines": [
+        "if [ -f (loop)/arch/boot/x86_64/vmlinuz-linux ]; then",
+        "  linux (loop)/arch/boot/x86_64/vmlinuz-linux img_loop={{isofile}} archisobasedir=arch --",
+        "  initrd (loop)/arch/boot/x86_64/initramfs-linux.img",
+        "else",
+        "  echo \"Arch-like profile did not match ISO layout\"",
+        "fi"
+      ]
+    }
+  ],
+  "iso_fallback_lines": [
+    "echo \"Generic ISO profile: no kernel template matched yet\""
+  ],
+  "img_lines": [
+    "loopback loop {{imgfile}}",
+    "chainloader (loop)+1"
+  ],
+  "wim_lines": [
+    "echo \"WIM boot not yet implemented: {{wimfile}}\""
+  ]
+}
