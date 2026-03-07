@@ -72,7 +72,7 @@ This backlog acts as the initial issue set before formal GitHub issue import.
 
 ## P4 (ecosystem & compatibility)
 
-- [ ] RV-023: Add real hardware compatibility matrix execution (CI pipeline)
+- [x] RV-023: Add real hardware compatibility matrix execution (CI pipeline)
   - Acceptance: GitHub Actions workflow runs matrix on push, reports device compatibility table
   - Scope: qemu VMs (UEFI x64, BIOS x64, ARM), real device lab (when available)
   - Tests: matrix execution produces JSON artifact, CI validates non-zero device counts

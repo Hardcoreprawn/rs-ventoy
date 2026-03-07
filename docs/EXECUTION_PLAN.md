@@ -74,6 +74,9 @@ Progress note:
 - End-to-end write workflow shipped as `write-disk` with device validation, dry-run/apply safety confirmation, and checkpoint-aware copy execution.
 - Read-only firmware detection shipped with `detect_efi_firmware`/`list_efi_boot_entries` and CLI surface for BIOS vs UEFI inspection.
 - Secure Boot workflow documentation shipped in `docs/SECURE_BOOT.md` and linked from write command help text.
+- Compatibility matrix CI pipeline shipped as GitHub Actions workflow with BIOS/UEFI/ARM64 matrix, JSON reporting, and device coverage validation.
+
+Ready for Milestone 4: Boot-path compatibility, including RV-024 (boot verification) and RV-025 (rollback/restore).
 
 Estimated effort: 5-7 PRs (RV-015 through RV-020)
 
