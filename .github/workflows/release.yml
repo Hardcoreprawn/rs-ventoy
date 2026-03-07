@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
-      version: ${{ env.VERSION }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.release_kind.outputs.prerelease }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -28,6 +29,16 @@ jobs:
           VERSION=${GITHUB_REF#refs/tags/v}
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Determine release kind
+        id: release_kind
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          if [[ "$VERSION" == *-alpha* ]] || [[ "$VERSION" == *-beta* ]] || [[ "$VERSION" == *-rc* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Generate changelog
         id: changelog
@@ -71,7 +82,7 @@ jobs:
             ## Testing
             Matrix results available in [CI artifacts](https://github.com/ventoy/Ventoy/actions) for this release.
           draft: false
-          prerelease: false
+          prerelease: ${{ steps.release_kind.outputs.prerelease }}
 
   build-artifacts:
     name: Build ${{ matrix.target }}
