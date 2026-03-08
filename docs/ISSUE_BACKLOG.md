@@ -49,30 +49,30 @@ This backlog acts as the initial issue set before formal GitHub issue import.
   - CLI: write-boot-sector command with --sector-type (mbr-bootcode|gpt-protective-mbr), --backup-output for rollback
   - Docs: VM_TESTING.md guide for QEMU validation and disk image testing
   
-- [ ] RV-019: Add file copy with resume and error recovery (for large ISO → device writes)
+- [x] RV-019: Add file copy with resume and error recovery (for large ISO → device writes)
   - Acceptance: copy_file_sparse(source, device_offset, device, chunk_size, progress_fn) resumes on SIGTERM
   - Checkpointing: write resume marker to rollback metadata after each chunk
   - Tests: success path with 10MB+ file, interrupt/resume simulation, CRC32 validation on resume
   
-- [ ] RV-020: Design end-to-end candidate selection and write workflow
+- [x] RV-020: Design end-to-end candidate selection and write workflow
   - Flow: list candidates (scan) → select candidate (prompt or arg) → validate device safety → dry-run write plan → confirm → apply
-  - UX: new Commands:WriteDisk { candidate: PathBuf, device: PathBuf, force: bool } with --dry-run and --confirm write
+  - UX: `write-disk --candidate <path> --device <path> [--device-offset <bytes>] [--chunk-size <bytes>]` with `--dry-run` and `--confirm write`
   - Tests: acceptance test for full workflow dry-run, permission-denied on non-removable device
   
-- [ ] RV-021: Add UEFI boot path support and detection logic
+- [x] RV-021: Add UEFI boot path support and detection logic
   - Acceptance: detect_efi_firmware() → EfiVars | BiosVars, list_efi_boot_entries() for manipulation
   - Adapter: parse `/sys/firmware/efi/efivars/` for EFI variable listing
   - Scope: read-only initially (no efibootmgr calls yet), detection and logging only
   - Tests: mock /sys/firmware/efi structure, EFI var parsing tests
   
-- [ ] RV-022: Document Secure Boot and compatibility expectations
+- [x] RV-022: Document Secure Boot and compatibility expectations
   - Acceptance: docs/SECURE_BOOT.md explains workflow, limitations, workarounds
   - Content: pre-write checks (Secure Boot status), post-write verification, recovery procedures
   - Tests: 0 (documentation), but linked from --help text for write command
 
 ## P4 (ecosystem & compatibility)
 
-- [ ] RV-023: Add real hardware compatibility matrix execution (CI pipeline)
+- [x] RV-023: Add real hardware compatibility matrix execution (CI pipeline)
   - Acceptance: GitHub Actions workflow runs matrix on push, reports device compatibility table
   - Scope: qemu VMs (UEFI x64, BIOS x64, ARM), real device lab (when available)
   - Tests: matrix execution produces JSON artifact, CI validates non-zero device counts

@@ -1,0 +1,85 @@
+{
+  "generated_for": "rs-ventoy ISO priority tracking",
+  "notes": [
+    "This is a prioritization list, not hard market share truth.",
+    "Steam gives strong desktop trend direction; DistroWatch gives interest momentum.",
+    "Use both as signals for which ISO families to keep hot in CI."
+  ],
+  "priority_distros": [
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "priority": "P0",
+      "release_page": "https://releases.ubuntu.com/",
+      "architectures": ["x86_64", "arm64"]
+    },
+    {
+      "id": "debian",
+      "name": "Debian",
+      "priority": "P0",
+      "release_page": "https://cdimage.debian.org/debian-cd/current/",
+      "architectures": ["x86_64", "arm64"]
+    },
+    {
+      "id": "fedora",
+      "name": "Fedora",
+      "priority": "P0",
+      "release_page": "https://fedoraproject.org/workstation/download",
+      "architectures": ["x86_64", "arm64"]
+    },
+    {
+      "id": "mint",
+      "name": "Linux Mint",
+      "priority": "P1",
+      "release_page": "https://linuxmint.com/download.php",
+      "architectures": ["x86_64"]
+    },
+    {
+      "id": "arch",
+      "name": "Arch Linux",
+      "priority": "P1",
+      "release_page": "https://archlinux.org/download/",
+      "architectures": ["x86_64"]
+    },
+    {
+      "id": "manjaro",
+      "name": "Manjaro",
+      "priority": "P1",
+      "release_page": "https://manjaro.org/download/",
+      "architectures": ["x86_64", "arm64"]
+    },
+    {
+      "id": "opensuse",
+      "name": "openSUSE",
+      "priority": "P1",
+      "release_page": "https://get.opensuse.org/",
+      "architectures": ["x86_64", "arm64"]
+    },
+    {
+      "id": "popos",
+      "name": "Pop!_OS",
+      "priority": "P1",
+      "release_page": "https://pop.system76.com/",
+      "architectures": ["x86_64"]
+    },
+    {
+      "id": "kali",
+      "name": "Kali Linux",
+      "priority": "P2",
+      "release_page": "https://www.kali.org/get-kali/",
+      "architectures": ["x86_64", "arm64"]
+    },
+    {
+      "id": "endeavour",
+      "name": "EndeavourOS",
+      "priority": "P2",
+      "release_page": "https://endeavouros.com/latest-release/",
+      "architectures": ["x86_64"]
+    }
+  ],
+  "signal_sources": {
+    "steam_hardware_survey": "https://store.steampowered.com/hwsurvey/Steam-Hardware-Software-Survey-Welcome-to-Steam",
+    "distrowatch_popularity": "https://distrowatch.com/dwres.php?resource=popularity",
+    "distrowatch_latest_rss": "https://distrowatch.com/news/dwd.xml"
+  }
+}

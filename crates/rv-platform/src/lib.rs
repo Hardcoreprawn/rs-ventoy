@@ -29,6 +29,24 @@ pub struct WritableDeviceValidation {
     pub reasons: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EfiBootEntry {
+    pub variable: String,
+    pub boot_number: String,
+    pub guid: String,
+    pub path: PathBuf,
+    pub data_size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FirmwareVars {
+    EfiVars {
+        efivars_path: PathBuf,
+        boot_entries: Vec<EfiBootEntry>,
+    },
+    BiosVars,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum WritableDeviceValidationError {
     #[error("unable to map device path to block device name: {device}")]
@@ -41,6 +59,28 @@ pub enum WritableDeviceValidationError {
     },
     #[error("failed to read mounts table: {path}")]
     ReadMounts {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FirmwareDetectionError {
+    #[error("failed to read firmware root: {path}")]
+    ReadFirmwareRoot {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to read EFI vars directory: {path}")]
+    ReadEfiVarsDir {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to read EFI vars entry metadata: {path}")]
+    ReadEfiVarMetadata {
         path: PathBuf,
         #[source]
         source: std::io::Error,
@@ -97,6 +137,96 @@ pub fn validate_writable_device(
         Path::new("/sys/block"),
         Path::new("/proc/mounts"),
     )
+}
+
+pub fn detect_efi_firmware() -> Result<FirmwareVars, FirmwareDetectionError> {
+    detect_efi_firmware_from_root(Path::new("/sys/firmware/efi"))
+}
+
+pub fn detect_efi_firmware_from_root(
+    firmware_root: &Path,
+) -> Result<FirmwareVars, FirmwareDetectionError> {
+    if !firmware_root.exists() {
+        return Ok(FirmwareVars::BiosVars);
+    }
+
+    let metadata =
+        fs::metadata(firmware_root).map_err(|source| FirmwareDetectionError::ReadFirmwareRoot {
+            path: firmware_root.to_path_buf(),
+            source,
+        })?;
+
+    if !metadata.is_dir() {
+        return Ok(FirmwareVars::BiosVars);
+    }
+
+    let efivars_path = firmware_root.join("efivars");
+    if !efivars_path.exists() {
+        return Ok(FirmwareVars::BiosVars);
+    }
+
+    let boot_entries = list_efi_boot_entries_from_root(firmware_root)?;
+    Ok(FirmwareVars::EfiVars {
+        efivars_path,
+        boot_entries,
+    })
+}
+
+pub fn list_efi_boot_entries() -> Result<Vec<EfiBootEntry>, FirmwareDetectionError> {
+    list_efi_boot_entries_from_root(Path::new("/sys/firmware/efi"))
+}
+
+pub fn list_efi_boot_entries_from_root(
+    firmware_root: &Path,
+) -> Result<Vec<EfiBootEntry>, FirmwareDetectionError> {
+    let efivars_path = firmware_root.join("efivars");
+    if !efivars_path.exists() {
+        return Ok(Vec::new());
+    }
+
+    let mut entries = Vec::new();
+    let dir =
+        fs::read_dir(&efivars_path).map_err(|source| FirmwareDetectionError::ReadEfiVarsDir {
+            path: efivars_path.clone(),
+            source,
+        })?;
+
+    for entry in dir {
+        let entry = entry.map_err(|source| FirmwareDetectionError::ReadEfiVarsDir {
+            path: efivars_path.clone(),
+            source,
+        })?;
+
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some((variable, guid)) = name.split_once('-') else {
+            continue;
+        };
+
+        let Some(boot_number) = variable.strip_prefix("Boot") else {
+            continue;
+        };
+        if boot_number.len() != 4 || !boot_number.chars().all(|ch| ch.is_ascii_hexdigit()) {
+            continue;
+        }
+
+        let path = entry.path();
+        let metadata =
+            fs::metadata(&path).map_err(|source| FirmwareDetectionError::ReadEfiVarMetadata {
+                path: path.clone(),
+                source,
+            })?;
+
+        entries.push(EfiBootEntry {
+            variable: variable.to_string(),
+            boot_number: boot_number.to_string(),
+            guid: guid.to_string(),
+            path,
+            data_size_bytes: metadata.len(),
+        });
+    }
+
+    entries.sort_by(|a, b| a.boot_number.cmp(&b.boot_number));
+    Ok(entries)
 }
 
 pub fn validate_writable_device_from_roots(
@@ -258,8 +388,9 @@ fn collect_mount_points_for_device(device: &Path, mounts_raw: &str) -> Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::{
-        block_device_name_for, collect_mount_points_for_device,
-        validate_writable_device_from_roots, BlockDeviceProvider, LinuxSysBlockProvider,
+        block_device_name_for, collect_mount_points_for_device, detect_efi_firmware_from_root,
+        list_efi_boot_entries_from_root, validate_writable_device_from_roots, BlockDeviceProvider,
+        FirmwareVars, LinuxSysBlockProvider,
     };
     use std::fs;
     use std::path::Path;
@@ -390,5 +521,66 @@ mod tests {
         assert_eq!(result.size_bytes, 8192 * 512);
 
         fs::remove_dir_all(root).expect("cleanup writable validation ok root");
+    }
+
+    #[test]
+    fn detect_efi_firmware_returns_bios_when_root_missing() {
+        let root = unique_root("rv_firmware_missing");
+        let result = detect_efi_firmware_from_root(&root).expect("detect missing firmware root");
+        assert!(matches!(result, FirmwareVars::BiosVars));
+    }
+
+    #[test]
+    fn detect_efi_firmware_returns_uefi_with_boot_entries() {
+        let root = unique_root("rv_firmware_uefi");
+        let efivars = root.join("efivars");
+        fs::create_dir_all(&efivars).expect("create efivars dir");
+
+        let guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+        fs::write(efivars.join(format!("Boot0001-{guid}")), vec![0_u8; 24])
+            .expect("write boot entry");
+        fs::write(efivars.join(format!("BootOrder-{guid}")), vec![0_u8; 8])
+            .expect("write boot order");
+
+        let result = detect_efi_firmware_from_root(&root).expect("detect uefi firmware");
+        match result {
+            FirmwareVars::EfiVars {
+                efivars_path,
+                boot_entries,
+            } => {
+                assert_eq!(efivars_path, efivars);
+                assert_eq!(boot_entries.len(), 1);
+                assert_eq!(boot_entries[0].variable, "Boot0001");
+                assert_eq!(boot_entries[0].boot_number, "0001");
+            }
+            FirmwareVars::BiosVars => panic!("expected UEFI vars"),
+        }
+
+        fs::remove_dir_all(root).expect("cleanup firmware uefi root");
+    }
+
+    #[test]
+    fn list_efi_boot_entries_filters_and_sorts_entries() {
+        let root = unique_root("rv_firmware_entries");
+        let efivars = root.join("efivars");
+        fs::create_dir_all(&efivars).expect("create efivars dir");
+
+        let guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+        fs::write(efivars.join(format!("Boot000A-{guid}")), vec![0_u8; 8])
+            .expect("write boot entry a");
+        fs::write(efivars.join(format!("Boot0001-{guid}")), vec![0_u8; 16])
+            .expect("write boot entry 1");
+        fs::write(efivars.join(format!("BootOrder-{guid}")), vec![0_u8; 8])
+            .expect("write boot order");
+        fs::write(efivars.join(format!("RandomVar-{guid}")), vec![0_u8; 8])
+            .expect("write random var");
+
+        let entries = list_efi_boot_entries_from_root(&root).expect("list efi boot entries");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].boot_number, "0001");
+        assert_eq!(entries[1].boot_number, "000A");
+        assert_eq!(entries[0].data_size_bytes, 16);
+
+        fs::remove_dir_all(root).expect("cleanup firmware entries root");
     }
 }
