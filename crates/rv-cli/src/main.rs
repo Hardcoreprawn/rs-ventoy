@@ -39,6 +39,16 @@ enum Commands {
         #[arg(long, hide = true, default_value = "/sys/firmware/efi")]
         firmware_root: PathBuf,
     },
+    VerifyBoot {
+        #[arg(long)]
+        device: PathBuf,
+        #[arg(long, default_value_t = 8)]
+        timeout_seconds: u64,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+        #[arg(long, hide = true, default_value = "qemu-system-x86_64")]
+        qemu_binary: String,
+    },
     BlockDevices {
         #[arg(long, default_value_t = false)]
         json: bool,
@@ -222,6 +232,21 @@ struct FirmwareDetectJson {
     boot_entries: Vec<FirmwareBootEntryJson>,
 }
 
+#[derive(Debug, Serialize)]
+struct BootVerifyJson {
+    device: String,
+    qemu_binary: String,
+    timeout_seconds: u64,
+    command: Vec<String>,
+    exit_code: Option<i32>,
+    timed_out: bool,
+    marker_detected: bool,
+    markers_found: Vec<String>,
+    log_path: Option<String>,
+    log_excerpt: String,
+    success: bool,
+}
+
 fn media_kind_label(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Iso => "iso",
@@ -349,6 +374,66 @@ fn run() -> Result<(), AppError> {
                         println!("firmware_mode=bios boot_entries=0");
                     }
                 }
+            }
+        }
+        Commands::VerifyBoot {
+            device,
+            timeout_seconds,
+            json,
+            qemu_binary,
+        } => {
+            let result = rv_platform::verify_boot_device(&device, &qemu_binary, timeout_seconds)
+                .map_err(|source| AppError::BootVerification { source })?;
+            let markers_joined = result.markers_found.join(",");
+
+            if json {
+                let payload = BootVerifyJson {
+                    device: result.device.display().to_string(),
+                    qemu_binary: result.qemu_binary,
+                    timeout_seconds: result.timeout_seconds,
+                    command: result.command,
+                    exit_code: result.exit_code,
+                    timed_out: result.timed_out,
+                    marker_detected: result.marker_detected,
+                    markers_found: result.markers_found.clone(),
+                    log_path: result.log_path.map(|p| p.display().to_string()),
+                    log_excerpt: result.log_excerpt,
+                    success: result.success,
+                };
+                let serialized = serde_json::to_string_pretty(&payload)
+                    .map_err(|source| AppError::SerializeScanJson { source })?;
+                println!("{serialized}");
+            } else {
+                println!(
+                    "boot_verify device={} success={} timed_out={} marker_detected={} exit_code={} qemu={} timeout_seconds={}",
+                    result.device.display(),
+                    result.success,
+                    result.timed_out,
+                    result.marker_detected,
+                    result
+                        .exit_code
+                        .map(|code| code.to_string())
+                        .unwrap_or_else(|| "none".to_string()),
+                    result.qemu_binary,
+                    result.timeout_seconds
+                );
+                if !result.markers_found.is_empty() {
+                    println!("markers={}", result.markers_found.join(","));
+                }
+                if !result.log_excerpt.trim().is_empty() {
+                    println!("log_excerpt={}", result.log_excerpt.replace('\n', " | "));
+                }
+            }
+
+            if !result.success {
+                return Err(AppError::WriteBootSector {
+                    message: format!(
+                        "boot verification failed for {} (exit_code={:?}, markers_found={})",
+                        result.device.display(),
+                        result.exit_code,
+                        markers_joined
+                    ),
+                });
             }
         }
         Commands::BlockDevices { json } => {

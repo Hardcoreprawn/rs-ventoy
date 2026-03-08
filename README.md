@@ -9,6 +9,7 @@ Foundation phase:
 - Roadmap, backlog, and architecture docs
 - CI baseline for formatting, linting, and tests
 - MVP CLI commands: `plan`, `probe`, `firmware-detect`, `block-devices`, `partitions`, `validate-device`, `config-check`, `scan`, `scan --json`, `write-boot-sector`, `write-disk`
+- Boot verification command: `verify-boot` with QEMU smoke checks and JSON reporting
 - Guarded write primitives with safety checks (removable device, capacity validation, explicit confirmation)
 - Boot sector write operations (MBR bootcode, GPT protective MBR) with backup/rollback support
 - Matrix script and full local quality gates passing
@@ -36,6 +37,8 @@ cargo run -p rv-cli -- plan
 cargo run -p rv-cli -- probe
 cargo run -p rv-cli -- firmware-detect
 cargo run -p rv-cli -- firmware-detect --json
+cargo run -p rv-cli -- verify-boot --device /tmp/disk.img --timeout-seconds 8
+cargo run -p rv-cli -- verify-boot --device /tmp/disk.img --timeout-seconds 8 --json
 cargo run -p rv-cli -- block-devices
 cargo run -p rv-cli -- block-devices --json
 cargo run -p rv-cli -- partitions --device /tmp/disk.img
@@ -66,6 +69,7 @@ If `--profile-config` is omitted, `build-boot-menu` automatically uses `config/b
 `write-boot-sector` writes MBR bootcode (446 bytes) or GPT protective MBR (512 bytes) to a device with safety checks and backup creation. Use `--dry-run` to validate before applying.
 `write-disk` performs end-to-end candidate-to-device workflow: validates device safety, runs dry-run/apply copy with explicit confirmation, and can persist resume checkpoints via `--rollback-metadata`.
 `firmware-detect` reports BIOS vs UEFI mode and lists EFI Boot#### variables from `/sys/firmware/efi/efivars` when present.
+`verify-boot` runs a QEMU-based smoke check against a disk image/device and reports boot marker detection in text or JSON.
 
 ## VM Testing
 

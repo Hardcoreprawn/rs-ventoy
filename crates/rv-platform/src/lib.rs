@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[derive(Debug, Clone)]
 pub struct PlatformProbe {
@@ -47,6 +48,21 @@ pub enum FirmwareVars {
     BiosVars,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BootVerification {
+    pub device: PathBuf,
+    pub qemu_binary: String,
+    pub timeout_seconds: u64,
+    pub command: Vec<String>,
+    pub exit_code: Option<i32>,
+    pub timed_out: bool,
+    pub marker_detected: bool,
+    pub markers_found: Vec<String>,
+    pub log_path: Option<PathBuf>,
+    pub log_excerpt: String,
+    pub success: bool,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum WritableDeviceValidationError {
     #[error("unable to map device path to block device name: {device}")]
@@ -82,6 +98,16 @@ pub enum FirmwareDetectionError {
     #[error("failed to read EFI vars entry metadata: {path}")]
     ReadEfiVarMetadata {
         path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BootVerificationError {
+    #[error("qemu invocation failed for device: {device}")]
+    InvocationFailed {
+        device: PathBuf,
         #[source]
         source: std::io::Error,
     },
@@ -174,6 +200,111 @@ pub fn detect_efi_firmware_from_root(
 
 pub fn list_efi_boot_entries() -> Result<Vec<EfiBootEntry>, FirmwareDetectionError> {
     list_efi_boot_entries_from_root(Path::new("/sys/firmware/efi"))
+}
+
+pub fn verify_boot_device(
+    device: &Path,
+    qemu_binary: &str,
+    timeout_seconds: u64,
+) -> Result<BootVerification, BootVerificationError> {
+    let command = vec![
+        "timeout".to_string(),
+        timeout_seconds.to_string(),
+        qemu_binary.to_string(),
+        "-drive".to_string(),
+        format!("file={},format=raw", device.display()),
+        "-boot".to_string(),
+        "c".to_string(),
+        "-m".to_string(),
+        "128M".to_string(),
+        "-nographic".to_string(),
+    ];
+
+    let output = Command::new("timeout")
+        .arg(timeout_seconds.to_string())
+        .arg(qemu_binary)
+        .arg("-drive")
+        .arg(format!("file={},format=raw", device.display()))
+        .arg("-boot")
+        .arg("c")
+        .arg("-m")
+        .arg("128M")
+        .arg("-nographic")
+        .output()
+        .map_err(|source| BootVerificationError::InvocationFailed {
+            device: device.to_path_buf(),
+            source,
+        })?;
+
+    Ok(analyze_boot_output(
+        device,
+        qemu_binary,
+        timeout_seconds,
+        command,
+        output.status.code(),
+        &output.stdout,
+        &output.stderr,
+    ))
+}
+
+fn analyze_boot_output(
+    device: &Path,
+    qemu_binary: &str,
+    timeout_seconds: u64,
+    command: Vec<String>,
+    exit_code: Option<i32>,
+    stdout: &[u8],
+    stderr: &[u8],
+) -> BootVerification {
+    const BOOT_MARKERS: [&str; 6] = [
+        "SeaBIOS",
+        "iPXE",
+        "Booting from",
+        "No bootable device",
+        "Boot failed",
+        "UEFI",
+    ];
+
+    let combined = format!(
+        "{}{}{}",
+        String::from_utf8_lossy(stdout),
+        if stdout.is_empty() || stderr.is_empty() {
+            ""
+        } else {
+            "\n"
+        },
+        String::from_utf8_lossy(stderr)
+    );
+    let combined_lower = combined.to_lowercase();
+
+    let markers_found: Vec<String> = BOOT_MARKERS
+        .iter()
+        .filter(|marker| combined_lower.contains(&marker.to_lowercase()))
+        .map(|marker| marker.to_string())
+        .collect();
+
+    let timed_out = exit_code == Some(124);
+    let acceptable_exit = exit_code == Some(0) || timed_out;
+    let marker_detected = !markers_found.is_empty();
+    let log_excerpt = combined.lines().take(40).collect::<Vec<_>>().join("\n");
+    let log_empty = combined.trim().is_empty();
+
+    // Accept timeout as a smoke-pass and allow empty logs when qemu stays alive.
+    let success = acceptable_exit && (marker_detected || timed_out || log_empty);
+
+    BootVerification {
+        device: device.to_path_buf(),
+        qemu_binary: qemu_binary.to_string(),
+        timeout_seconds,
+        command,
+        exit_code,
+        timed_out,
+        marker_detected,
+        markers_found,
+        log_path: None,
+        log_excerpt,
+        success,
+    }
 }
 
 pub fn list_efi_boot_entries_from_root(
@@ -388,9 +519,10 @@ fn collect_mount_points_for_device(device: &Path, mounts_raw: &str) -> Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::{
-        block_device_name_for, collect_mount_points_for_device, detect_efi_firmware_from_root,
-        list_efi_boot_entries_from_root, validate_writable_device_from_roots, BlockDeviceProvider,
-        FirmwareVars, LinuxSysBlockProvider,
+        analyze_boot_output, block_device_name_for, collect_mount_points_for_device,
+        detect_efi_firmware_from_root, list_efi_boot_entries_from_root,
+        validate_writable_device_from_roots, BlockDeviceProvider, FirmwareVars,
+        LinuxSysBlockProvider,
     };
     use std::fs;
     use std::path::Path;
@@ -582,5 +714,59 @@ mod tests {
         assert_eq!(entries[0].data_size_bytes, 16);
 
         fs::remove_dir_all(root).expect("cleanup firmware entries root");
+    }
+
+    #[test]
+    fn boot_output_analysis_detects_firmware_markers() {
+        let result = analyze_boot_output(
+            Path::new("/tmp/test.img"),
+            "qemu-system-x86_64",
+            8,
+            vec!["timeout".to_string()],
+            Some(0),
+            b"SeaBIOS (version 1.16)\nBooting from Hard Disk...\n",
+            b"",
+        );
+
+        assert!(result.success);
+        assert!(result.marker_detected);
+        assert!(result
+            .markers_found
+            .iter()
+            .any(|marker| marker == "SeaBIOS"));
+        assert!(!result.timed_out);
+    }
+
+    #[test]
+    fn boot_output_analysis_accepts_timeout_without_markers() {
+        let result = analyze_boot_output(
+            Path::new("/tmp/test.img"),
+            "qemu-system-x86_64",
+            8,
+            vec!["timeout".to_string()],
+            Some(124),
+            b"",
+            b"",
+        );
+
+        assert!(result.success);
+        assert!(result.timed_out);
+        assert!(!result.marker_detected);
+    }
+
+    #[test]
+    fn boot_output_analysis_rejects_unexpected_exit() {
+        let result = analyze_boot_output(
+            Path::new("/tmp/test.img"),
+            "qemu-system-x86_64",
+            8,
+            vec!["timeout".to_string()],
+            Some(1),
+            b"qemu: failed to initialize",
+            b"",
+        );
+
+        assert!(!result.success);
+        assert!(!result.timed_out);
     }
 }

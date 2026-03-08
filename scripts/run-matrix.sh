@@ -83,4 +83,14 @@ cargo run -p rv-cli -- write-boot-sector \
   --confirm write-boot-sector \
   --backup-output "$TMP_ROOT/boot-backup.json"
 
+if command -v qemu-system-x86_64 >/dev/null 2>&1; then
+  echo "[matrix] running verify-boot with qemu"
+  cargo run -p rv-cli -- verify-boot \
+    --device "$BOOT_SECTOR_DISK" \
+    --timeout-seconds 8 \
+    --json
+else
+  echo "[matrix] qemu-system-x86_64 not available; skipping verify-boot"
+fi
+
 echo "[matrix] completed"
