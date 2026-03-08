@@ -73,6 +73,7 @@ Definition of done:
 Progress note:
 - End-to-end write workflow shipped as `write-disk` with device validation, dry-run/apply safety confirmation, and checkpoint-aware copy execution.
 - Read-only firmware detection shipped with `detect_efi_firmware`/`list_efi_boot_entries` and CLI surface for BIOS vs UEFI inspection.
+- Boot verification shipped as `verify_boot_device` plus `rv verify-boot` command with QEMU smoke checks, timeout-safe pass criteria, and JSON reporting.
 - Secure Boot workflow documentation shipped in `docs/SECURE_BOOT.md` and linked from write command help text.
 - Compatibility matrix CI pipeline shipped as GitHub Actions workflow with BIOS/UEFI/ARM64 matrix, JSON reporting, and device coverage validation.
 

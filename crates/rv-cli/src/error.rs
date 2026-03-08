@@ -55,6 +55,11 @@ pub enum AppError {
         #[source]
         source: rv_platform::FirmwareDetectionError,
     },
+    #[error("boot verification failed")]
+    BootVerification {
+        #[source]
+        source: rv_platform::BootVerificationError,
+    },
     #[error("boot menu generation failed")]
     BootMenuGenerate {
         #[source]

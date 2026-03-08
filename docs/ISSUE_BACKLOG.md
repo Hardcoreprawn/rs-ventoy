@@ -77,10 +77,10 @@ This backlog acts as the initial issue set before formal GitHub issue import.
   - Scope: qemu VMs (UEFI x64, BIOS x64, ARM), real device lab (when available)
   - Tests: matrix execution produces JSON artifact, CI validates non-zero device counts
   
-- [ ] RV-024: Add bootload verification (check boot sequence after write)
-  - Acceptance: verify_boot_device(device) checks boot priority, attempts QEMU boot simulation
+- [x] RV-024: Add bootload verification (check boot sequence after write)
+  - Acceptance: `verify_boot_device(device)` checks boot priority and performs QEMU smoke simulation with timeout handling
   - Scope: QEMU only (safe), real hardware manual testing only
-  - Tests: mock QEMU invocation, JSON output of boot status
+  - Tests: mock boot-output analysis tests in `rv-platform` plus CLI integration tests with mock QEMU invocation and JSON boot status output
   
 - [ ] RV-025: Implement safe downgrade/restore from backup
   - Acceptance: rollback metadata used to restore original device state (partition table, bootloader)
