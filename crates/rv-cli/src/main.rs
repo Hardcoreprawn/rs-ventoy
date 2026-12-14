@@ -2,8 +2,9 @@ use clap::{Parser, Subcommand};
 use rv_core::{
     baseline_parity_items, copy_file_sparse, execute_plan_with_rollback_metadata,
     generate_grub_menu_for_root, generate_grub_menu_for_root_with_config, list_partitions,
-    load_boot_menu_config, load_config_or_default, safe_write_bytes, scan_media, write_boot_sector,
-    write_grub_menu, BootSectorType, BootSectorWriteRequest, DeviceType, GuardedWriteDevice,
+    load_backup, load_boot_menu_config, load_config_or_default, restore_from_backup,
+    safe_write_bytes, scan_media, write_boot_sector, write_grub_menu, BackupRestoreOutcome,
+    BackupRestoreRequest, BootSectorType, BootSectorWriteRequest, DeviceType, GuardedWriteDevice,
     GuardedWriteRequest, MediaCandidate, MediaKind, PartitionTableKind, RewriteConfig,
     TransactionMode, TransactionOp, TransactionPlan,
 };
@@ -142,6 +143,28 @@ enum Commands {
         confirm: Option<String>,
         #[arg(long, hide = true)]
         backup_output: Option<PathBuf>,
+    },
+    /// Restore the original boot sector bytes from a backup written by `write-boot-sector`.
+    /// Requires `--force` when the device no longer matches the bytes the backup overwrote.
+    RestoreBootSector {
+        #[arg(long)]
+        device: PathBuf,
+        #[arg(long)]
+        size_bytes: u64,
+        #[arg(long, default_value_t = false)]
+        removable: bool,
+        #[arg(long)]
+        backup_file: PathBuf,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+        #[arg(long, default_value_t = false)]
+        force: bool,
+        #[arg(long, default_value_t = true, conflicts_with = "apply")]
+        dry_run: bool,
+        #[arg(long, default_value_t = false)]
+        apply: bool,
+        #[arg(long)]
+        confirm: Option<String>,
     },
     /// Copy a candidate image to a target device using guarded workflow checks.
     /// See docs/SECURE_BOOT.md for Secure Boot verification and recovery guidance.
@@ -834,6 +857,67 @@ fn run() -> Result<(), AppError> {
                     backup_data.sector_type,
                     backup_data.offset_bytes,
                     backup_data.original_bytes.len()
+                );
+            }
+        }
+        Commands::RestoreBootSector {
+            device,
+            size_bytes,
+            removable,
+            backup_file,
+            json,
+            force,
+            dry_run: _,
+            apply,
+            confirm,
+        } => {
+            if apply && confirm.as_deref() != Some("restore-boot-sector") {
+                return Err(AppError::ConfirmationRequired {
+                    action: "restore-boot-sector apply",
+                    expected: "--confirm restore-boot-sector",
+                });
+            }
+
+            let mode = if apply {
+                TransactionMode::Apply
+            } else {
+                TransactionMode::DryRun
+            };
+
+            let backup =
+                load_backup(&backup_file).map_err(|source| AppError::Restore { source })?;
+
+            let request = BackupRestoreRequest {
+                backup,
+                device: GuardedWriteDevice {
+                    path: device.clone(),
+                    removable,
+                    size_bytes,
+                    device_type: DeviceType::Block,
+                },
+                force,
+                require_confirmation: apply,
+                confirmed: confirm.as_deref() == Some("restore-boot-sector"),
+                mode,
+            };
+
+            let outcome: BackupRestoreOutcome =
+                restore_from_backup(&request).map_err(|source| AppError::Restore { source })?;
+
+            if json {
+                let serialized = serde_json::to_string_pretty(&outcome)
+                    .map_err(|source| AppError::SerializeScanJson { source })?;
+                println!("{serialized}");
+            } else {
+                println!(
+                    "backup_restore device={} sector_type={} offset={} restored_bytes={} mode={:?} applied={} forced={}",
+                    outcome.device_path,
+                    outcome.sector_type,
+                    outcome.offset_bytes,
+                    outcome.restored_bytes,
+                    mode,
+                    outcome.applied,
+                    outcome.forced
                 );
             }
         }

@@ -82,10 +82,11 @@ This backlog acts as the initial issue set before formal GitHub issue import.
   - Scope: QEMU only (safe), real hardware manual testing only
   - Tests: mock boot-output analysis tests in `rv-platform` plus CLI integration tests with mock QEMU invocation and JSON boot status output
   
-- [ ] RV-025: Implement safe downgrade/restore from backup
+- [x] RV-025: Implement safe downgrade/restore from backup
   - Acceptance: rollback metadata used to restore original device state (partition table, bootloader)
   - Scope: restore from saved rollback.json, with --force protection
   - Tests: full rollback scenario from backup, partial rollback with corruption detection
+  - Delivered: `restore_from_backup` in `rv-core::restore` and the `restore-boot-sector` CLI command. The backup records `expected_current_bytes` (what the write put there), so a restore first proves the device still holds that; a mismatch or a legacy backup without that field requires `--force`. Truncated, wrong-offset, and unknown-sector backups are rejected as corrupted. Tests cover full restore, mirrored restore + partition table survival, mismatch refusal, forced restore, dry-run, corruption cases, and JSON output.
 
 ## PR Intake Rules
 

@@ -36,6 +36,11 @@ pub struct BootSectorBackup {
     pub sector_type: String,
     pub offset_bytes: u64,
     pub original_bytes: Vec<u8>,
+    /// Bytes that were written over the same offset, so a later restore can
+    /// tell whether the device still holds what this backup was expected to
+    /// overwrite. Absent in old backups; restore needs `--force` then.
+    #[serde(default)]
+    pub expected_current_bytes: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -644,6 +649,10 @@ pub fn write_boot_sector(
     }
 
     // Validate bootloader size based on sector type
+    // The MBR bootcode write is 446 bytes at offset 0, but the sector is 512
+    // bytes: bytes 446..510 are the partition table and 510..512 hold the
+    // 0x55AA boot signature. Everything outside the bootcode is preserved
+    // byte-for-byte, including the signature.
     let (expected_size, write_offset, sector_label) = match request.sector_type {
         BootSectorType::MbrBootcode => (446, 0_u64, "mbr_bootcode"),
         BootSectorType::GptProtectiveMbr => (512, 0_u64, "gpt_protective_mbr"),
@@ -686,6 +695,7 @@ pub fn write_boot_sector(
             sector_type: sector_label.to_string(),
             offset_bytes: write_offset,
             original_bytes,
+            expected_current_bytes: Some(request.bootloader_bytes.clone()),
         })
     } else {
         None
@@ -712,6 +722,10 @@ pub fn write_boot_sector(
                 path: request.device.path.clone(),
                 source,
             })?;
+
+        // For the GPT protective MBR the bootcode covers the whole sector.
+        // For the MBR bootcode the 66 bytes after it (partition table +
+        // signature) must stay intact; they were never written here.
     }
 
     let record = TransactionRecord {
