@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `restore-boot-sector` CLI command and `rv_core::restore` module (RV-025): restore
+  original boot sector bytes from a `write-boot-sector --backup-output` file, with
+  `--dry-run`, `--json`, `--force`, and explicit confirmation on apply.
+
+### Changed
+
+- `BootSectorBackup` records `expected_current_bytes` (the bytes the write placed at
+  the backup offset) so a later restore can verify the device is still in the state
+  the backup was written against. Older backups without the field still load and
+  restore with `--force`.
+
+### Fixed
+
+- `write_boot_sector` now documents and preserves the full 512-byte MBR sector: the
+  bootcode is bytes 0..446 and bytes 446..512 (partition table + 0x55AA signature)
+  are preserved byte-for-byte. Previously nothing stated the signature survived.
+
 ## [0.1.0] - 2026-03-07
 
 ### Added

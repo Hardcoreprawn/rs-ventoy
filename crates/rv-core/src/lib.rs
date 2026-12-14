@@ -2,6 +2,7 @@ pub mod boot_menu;
 pub mod config;
 pub mod parity;
 pub mod partition;
+pub mod restore;
 pub mod scan;
 pub mod transaction;
 
@@ -15,6 +16,10 @@ pub use config::{load_config_or_default, ConfigError, RewriteConfig};
 pub use parity::{baseline_parity_items, ParityItem, ParityStatus};
 pub use partition::{
     list_partitions, parse_partitions, Partition, PartitionError, PartitionTableKind,
+};
+pub use restore::{
+    load_backup, restore_from_backup, save_backup, BackupRestoreOutcome, BackupRestoreRequest,
+    RestoreError,
 };
 pub use scan::{scan_media, MediaCandidate, MediaKind};
 pub use transaction::{

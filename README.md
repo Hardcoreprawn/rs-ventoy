@@ -12,6 +12,7 @@ Foundation phase:
 - Boot verification command: `verify-boot` with QEMU smoke checks and JSON reporting
 - Guarded write primitives with safety checks (removable device, capacity validation, explicit confirmation)
 - Boot sector write operations (MBR bootcode, GPT protective MBR) with backup/rollback support
+- Backup restore command: `restore-boot-sector` with `--force`, correlation check, and JSON reporting
 - Matrix script and full local quality gates passing
 - VM testing guide for QEMU validation
 
@@ -54,6 +55,8 @@ cargo run -p rv-cli -- txn-demo --root /tmp/rv-demo --dry-run
 cargo run -p rv-cli -- txn-demo --root /tmp/rv-demo --apply --confirm apply
 cargo run -p rv-cli -- write-boot-sector --device /tmp/disk.img --size-bytes 1048576 --removable --bootloader-file bootloader.bin --sector-type mbr-bootcode --dry-run
 cargo run -p rv-cli -- write-boot-sector --device /tmp/disk.img --size-bytes 1048576 --removable --bootloader-file bootloader.bin --sector-type mbr-bootcode --apply --confirm write-boot-sector --backup-output backup.json
+cargo run -p rv-cli -- restore-boot-sector --device /tmp/disk.img --size-bytes 1048576 --removable --backup-file backup.json --dry-run
+cargo run -p rv-cli -- restore-boot-sector --device /tmp/disk.img --size-bytes 1048576 --removable --backup-file backup.json --apply --confirm restore-boot-sector
 cargo run -p rv-cli -- write-disk --candidate /tmp/media.iso --device /dev/sdb --dry-run
 cargo run -p rv-cli -- write-disk --candidate /tmp/media.iso --device /dev/sdb --apply --confirm write --rollback-metadata /tmp/rv-state/copy-checkpoint.json
 ```
@@ -67,6 +70,7 @@ cargo run -p rv-cli -- write-disk --candidate /tmp/media.iso --device /dev/sdb -
 Boot profile matching/templates are configuration-driven in `config/boot-menu-profiles.json` so new ISO families can be added without code changes.
 If `--profile-config` is omitted, `build-boot-menu` automatically uses `config/boot-menu-profiles.json` when that file exists.
 `write-boot-sector` writes MBR bootcode (446 bytes) or GPT protective MBR (512 bytes) to a device with safety checks and backup creation. Use `--dry-run` to validate before applying.
+`restore-boot-sector` restores the original bytes from a `write-boot-sector --backup-output` file. It refuses to write when the device no longer holds the bytes the backup overwrote unless `--force` is given, and supports `--dry-run` and `--json`.
 `write-disk` performs end-to-end candidate-to-device workflow: validates device safety, runs dry-run/apply copy with explicit confirmation, and can persist resume checkpoints via `--rollback-metadata`.
 `firmware-detect` reports BIOS vs UEFI mode and lists EFI Boot#### variables from `/sys/firmware/efi/efivars` when present.
 `verify-boot` runs a QEMU-based smoke check against a disk image/device and reports boot marker detection in text or JSON.

@@ -210,7 +210,24 @@ Example backup structure:
 }
 ```
 
-### 3. Restore from backup (manual)
+### 3. Restore from backup (automatic)
+
+```bash
+cargo run -p rv-cli -- restore-boot-sector \
+  --device test-disk.img \
+  --size-bytes 33554432 \
+  --removable \
+  --backup-file backup.json \
+  --apply --confirm restore-boot-sector
+```
+
+`restore-boot-sector` is the supported replacement for the manual `jq | base64 -d | dd`
+flow below. It verifies that the device still holds the bytes the backup overwrote
+(`expected_current_bytes`) and refuses to write when it does not; pass `--force` to
+restore anyway. It also rejects truncated, wrong-offset, and unknown-sector backups.
+Use `--dry-run` to validate and `--json` for machine-readable output.
+
+### 4. Restore from backup (manual, fallback)
 
 ```bash
 # Extract original bytes (requires jq and base64)
